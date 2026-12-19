@@ -1,0 +1,6 @@
+{
+  "name": "TadkaTrack",
+  "description": "Mobile-first, voice-first AI kitchen prep and inventory assistant for small food businesses in India.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

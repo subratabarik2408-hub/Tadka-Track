@@ -1,0 +1,233 @@
+{
+  "entities": {
+    "Kitchen": {
+      "title": "Kitchen",
+      "description": "Root kitchen workspace owned by a verified authenticated owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kitchenName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["INR"]
+        },
+        "sampleSeeded": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "kitchenName", "currency", "sampleSeeded", "createdAt", "updatedAt"]
+    },
+    "Ingredient": {
+      "title": "Ingredient",
+      "description": "Tracked kitchen ingredient with stock level and reorder threshold.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "unit": {
+          "type": "string",
+          "enum": ["g", "kg", "ml", "L", "pcs"]
+        },
+        "currentStock": {
+          "type": "number"
+        },
+        "reorderThreshold": {
+          "type": "number"
+        },
+        "preferredPackSize": {
+          "type": "number"
+        },
+        "lastUnitPriceInr": {
+          "type": "number"
+        },
+        "isSampleData": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "unit", "currentStock", "reorderThreshold", "preferredPackSize", "isSampleData", "createdAt", "updatedAt"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Menu item with optional explicit recipe mapping for explainable deduction and prep planning.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "aliases": {
+          "type": "array",
+          "description": "Bounded list of Hinglish/English aliases (max 10)."
+        },
+        "defaultPriceInr": {
+          "type": "number"
+        },
+        "recipe": {
+          "type": "array",
+          "description": "Bounded list of explicit ingredient quantities per serving (max 20)."
+        },
+        "isSampleData": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "aliases", "defaultPriceInr", "recipe", "isSampleData", "createdAt", "updatedAt"]
+    },
+    "SalesLog": {
+      "title": "SalesLog",
+      "description": "Owner-confirmed daily sales record extracted from voice or text.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "maxLength": 10
+        },
+        "rawInput": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["voice", "text", "seed"]
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded array of confirmed line items (max 25)."
+        },
+        "totalInr": {
+          "type": "number"
+        },
+        "confirmedByOwner": {
+          "type": "boolean"
+        },
+        "isSampleData": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "date", "rawInput", "sourceType", "items", "totalInr", "confirmedByOwner", "isSampleData", "createdAt"]
+    },
+    "BillPurchase": {
+      "title": "BillPurchase",
+      "description": "Owner-confirmed supplier bill purchase record that increments stock.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "billDate": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "maxLength": 10
+        },
+        "vendorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "items": {
+          "type": "array",
+          "description": "Bounded array of confirmed bill line items (max 30)."
+        },
+        "totalBillInr": {
+          "type": "number"
+        },
+        "confirmedByOwner": {
+          "type": "boolean"
+        },
+        "isSampleData": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "billDate", "vendorName", "items", "totalBillInr", "confirmedByOwner", "isSampleData", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/kitchens/{userId}": {
+      "schema": { "$ref": "#/entities/Kitchen" },
+      "description": "Owner kitchen root profile and sample seed status."
+    },
+    "/kitchens/{userId}/ingredients/{ingredientId}": {
+      "schema": { "$ref": "#/entities/Ingredient" },
+      "description": "Owner-scoped ingredient inventory ledger."
+    },
+    "/kitchens/{userId}/menuItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "Owner-scoped menu items with optional explicit recipes."
+    },
+    "/kitchens/{userId}/salesLogs/{saleId}": {
+      "schema": { "$ref": "#/entities/SalesLog" },
+      "description": "Owner-confirmed sales logs."
+    },
+    "/kitchens/{userId}/billPurchases/{billId}": {
+      "schema": { "$ref": "#/entities/BillPurchase" },
+      "description": "Owner-confirmed paper supplier bill purchases."
+    }
+  }
+}

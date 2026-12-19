@@ -1,0 +1,200 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isKitchenOwnerPath(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function parentKitchenExists(userId) {
+      return exists(/databases/$(database)/documents/kitchens/$(userId)) &&
+        get(/databases/$(database)/documents/kitchens/$(userId)).data.ownerId == request.auth.uid;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidKitchen(data, userId) {
+      return data.keys().hasAll(['ownerId', 'kitchenName', 'currency', 'sampleSeeded', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'kitchenName', 'currency', 'sampleSeeded', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId) &&
+        data.kitchenName is string && data.kitchenName.size() >= 1 && data.kitchenName.size() <= 100 &&
+        data.currency is string && data.currency == 'INR' &&
+        data.sampleSeeded is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUnit(unit) {
+      return unit is string && (unit == 'g' || unit == 'kg' || unit == 'ml' || unit == 'L' || unit == 'pcs');
+    }
+
+    function isValidIngredient(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'unit', 'currentStock', 'reorderThreshold', 'preferredPackSize', 'isSampleData', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'unit', 'currentStock', 'reorderThreshold', 'preferredPackSize', 'lastUnitPriceInr', 'isSampleData', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        isValidUnit(data.unit) &&
+        (data.currentStock is int || data.currentStock is float) && data.currentStock >= 0 && data.currentStock <= 1000000 &&
+        (data.reorderThreshold is int || data.reorderThreshold is float) && data.reorderThreshold >= 0 && data.reorderThreshold <= 1000000 &&
+        (data.preferredPackSize is int || data.preferredPackSize is float) && data.preferredPackSize > 0 && data.preferredPackSize <= 1000000 &&
+        (!('lastUnitPriceInr' in data) || data.lastUnitPriceInr == null || ((data.lastUnitPriceInr is int || data.lastUnitPriceInr is float) && data.lastUnitPriceInr >= 0 && data.lastUnitPriceInr <= 1000000)) &&
+        data.isSampleData is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMenuItem(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'aliases', 'defaultPriceInr', 'recipe', 'isSampleData', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'aliases', 'defaultPriceInr', 'recipe', 'isSampleData', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.aliases is list && data.aliases.size() <= 10 &&
+        (data.aliases.size() == 0 || (data.aliases[0] is string && data.aliases[0].size() <= 60)) &&
+        (data.defaultPriceInr is int || data.defaultPriceInr is float) && data.defaultPriceInr >= 0 && data.defaultPriceInr <= 100000 &&
+        data.recipe is list && data.recipe.size() <= 20 &&
+        (data.recipe.size() == 0 || data.recipe[0] is map) &&
+        data.isSampleData is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSalesLog(data, userId) {
+      return data.keys().hasAll(['ownerId', 'date', 'rawInput', 'sourceType', 'items', 'totalInr', 'confirmedByOwner', 'isSampleData', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'date', 'rawInput', 'sourceType', 'items', 'totalInr', 'confirmedByOwner', 'isSampleData', 'createdAt']) &&
+        data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId) &&
+        data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.rawInput is string && data.rawInput.size() >= 1 && data.rawInput.size() <= 600 &&
+        data.sourceType is string && (data.sourceType == 'voice' || data.sourceType == 'text' || data.sourceType == 'seed') &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 25 &&
+        data.items[0] is map &&
+        (data.totalInr is int || data.totalInr is float) && data.totalInr >= 0 && data.totalInr <= 10000000 &&
+        data.confirmedByOwner is bool && data.confirmedByOwner == true &&
+        data.isSampleData is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidBillPurchase(data, userId) {
+      return data.keys().hasAll(['ownerId', 'billDate', 'vendorName', 'items', 'totalBillInr', 'confirmedByOwner', 'isSampleData', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'billDate', 'vendorName', 'items', 'totalBillInr', 'confirmedByOwner', 'isSampleData', 'createdAt']) &&
+        data.ownerId is string && data.ownerId == userId && isValidId(data.ownerId) &&
+        data.billDate is string && data.billDate.size() == 10 && data.billDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.vendorName is string && data.vendorName.size() >= 1 && data.vendorName.size() <= 100 &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 30 &&
+        data.items[0] is map &&
+        (data.totalBillInr is int || data.totalBillInr is float) && data.totalBillInr >= 0 && data.totalBillInr <= 10000000 &&
+        data.confirmedByOwner is bool && data.confirmedByOwner == true &&
+        data.isSampleData is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /kitchens/{userId} {
+      allow get: if isValidId(userId) && isKitchenOwnerPath(userId) && existing().ownerId == request.auth.uid;
+      allow list: if false;
+      allow create: if isValidId(userId) && isKitchenOwnerPath(userId) &&
+        isValidKitchen(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isKitchenOwnerPath(userId) &&
+        existing().ownerId == request.auth.uid &&
+        isValidKitchen(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['kitchenName', 'sampleSeeded', 'updatedAt'])
+        );
+      allow delete: if isValidId(userId) && isKitchenOwnerPath(userId) && existing().ownerId == request.auth.uid;
+
+      match /ingredients/{ingredientId} {
+        allow get: if isValidId(userId) && isValidId(ingredientId) && isKitchenOwnerPath(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isKitchenOwnerPath(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(ingredientId) && isKitchenOwnerPath(userId) &&
+          isValidIngredient(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentKitchenExists(userId);
+        allow update: if isValidId(userId) && isValidId(ingredientId) && isKitchenOwnerPath(userId) &&
+          existing().ownerId == request.auth.uid &&
+          isValidIngredient(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().isSampleData == existing().isSampleData &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['currentStock', 'lastUnitPriceInr', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'unit', 'currentStock', 'reorderThreshold', 'preferredPackSize', 'lastUnitPriceInr', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(ingredientId) && isKitchenOwnerPath(userId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /menuItems/{itemId} {
+        allow get: if isValidId(userId) && isValidId(itemId) && isKitchenOwnerPath(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isKitchenOwnerPath(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(itemId) && isKitchenOwnerPath(userId) &&
+          isValidMenuItem(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          parentKitchenExists(userId);
+        allow update: if isValidId(userId) && isValidId(itemId) && isKitchenOwnerPath(userId) &&
+          existing().ownerId == request.auth.uid &&
+          isValidMenuItem(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().isSampleData == existing().isSampleData &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'aliases', 'defaultPriceInr', 'recipe', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(itemId) && isKitchenOwnerPath(userId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /salesLogs/{saleId} {
+        allow get: if isValidId(userId) && isValidId(saleId) && isKitchenOwnerPath(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isKitchenOwnerPath(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(saleId) && isKitchenOwnerPath(userId) &&
+          isValidSalesLog(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          parentKitchenExists(userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(saleId) && isKitchenOwnerPath(userId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /billPurchases/{billId} {
+        allow get: if isValidId(userId) && isValidId(billId) && isKitchenOwnerPath(userId) && existing().ownerId == request.auth.uid;
+        allow list: if isKitchenOwnerPath(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(billId) && isKitchenOwnerPath(userId) &&
+          isValidBillPurchase(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          parentKitchenExists(userId);
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(billId) && isKitchenOwnerPath(userId) && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

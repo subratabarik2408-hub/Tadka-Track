@@ -1,0 +1,66 @@
+substitutions:
+  _REGION: asia-south1
+  _AR_REPO: tadkatrack-repo
+  _SERVICE_NAME: tadkatrack
+  _RUN_SA: tadka-track-run-sa
+  _SECRET_NAME: gemini-api-key
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+
+steps:
+  # 1. Install dependencies, lint, run unit tests, and compile production frontend
+  - name: node:22-slim
+    id: test-and-build
+    entrypoint: bash
+    args:
+      - -ceu
+      - |
+        if [ -f package-lock.json ]; then npm ci; else npm install; fi
+        npm run lint
+        npx --yes tsx --test src/shared/kitchenEngine.test.ts
+        npm run build
+
+  # 2. Build production Docker image
+  - name: gcr.io/cloud-builders/docker
+    id: docker-build
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE_NAME}:$SHORT_SHA
+      - -t
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE_NAME}:latest
+      - .
+
+  # 3. Push container image to Artifact Registry
+  - name: gcr.io/cloud-builders/docker
+    id: docker-push
+    args:
+      - push
+      - --all-tags
+      - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE_NAME}
+
+  # 4. Deploy to Cloud Run with scale-to-zero and Secret Manager integration
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    id: deploy-cloud-run
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE_NAME}
+      - --image=${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE_NAME}:$SHORT_SHA
+      - --region=${_REGION}
+      - --platform=managed
+      - --service-account=${_RUN_SA}@$PROJECT_ID.iam.gserviceaccount.com
+      - --set-secrets=GEMINI_API_KEY=${_SECRET_NAME}:latest
+      - --set-env-vars=NODE_ENV=production
+      - --min-instances=0
+      - --max-instances=2
+      - --memory=512Mi
+      - --cpu=1
+      - --port=3000
+      - --allow-unauthenticated
+
+images:
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE_NAME}:$SHORT_SHA
+  - ${_REGION}-docker.pkg.dev/$PROJECT_ID/${_AR_REPO}/${_SERVICE_NAME}:latest
